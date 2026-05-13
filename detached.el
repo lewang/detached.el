@@ -2090,16 +2090,37 @@ start searching at NUMBER offset."
 
 ;;;; Major modes
 
+(defun detached-log-revert-buffer (&optional _ignore-auto _noconfirm)
+  "Reload the current `detached-log-mode' buffer from the session log.
+If point is at end of buffer, keep it at end after refresh so repeated
+reverts on an active session behave like a tail."
+  (interactive)
+  (unless detached-buffer-session
+    (user-error "No detached session associated with this buffer"))
+  (let ((session detached-buffer-session)
+        (at-end (eobp))
+        (saved-point (point))
+        (inhibit-read-only t))
+    (erase-buffer)
+    (insert (detached-session-output session))
+    (when detached-filter-ansi-sequences
+      (comint-carriage-motion (point-min) (point-max))
+      (set-buffer-modified-p nil)
+      (ansi-color-apply-on-region (point-min) (point-max)))
+    (goto-char (if at-end (point-max) (min saved-point (point-max))))))
+
 (defvar detached-log-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd detached-detach-key) #'detached-detach-session)
     (define-key map (kbd "C-c C-.") #'detached-describe-session)
+    (define-key map (kbd "g") #'revert-buffer)
     map)
   "Keymap for `detached-log-mode'.")
 
 ;;;###autoload
 (define-derived-mode detached-log-mode nil "Detached Log"
   "Major mode for `detached' logs."
+  (setq-local revert-buffer-function #'detached-log-revert-buffer)
   (when detached-filter-ansi-sequences
     (comint-carriage-motion (point-min) (point-max))
     (set-buffer-modified-p nil)
